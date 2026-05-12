@@ -236,6 +236,8 @@ function renderList(libraries) {
 
     libraryList.appendChild(li);
   });
+
+  applyBudouXToPage();
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
@@ -283,6 +285,7 @@ function openModal(lib, index) {
   `;
 
   modal.classList.remove('hidden');
+  applyBudouXToPage();
 }
 
 modalClose.addEventListener('click', () => modal.classList.add('hidden'));
@@ -379,3 +382,22 @@ emptyState.classList.remove('hidden');
   script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
   document.head.appendChild(script);
 })();
+
+// ── Load BudouX (Japanese word-wrap) ─────────────────────────────────────────
+let budouXParser = null;
+(function loadBudouX() {
+  const script = document.createElement('script');
+  script.src = 'https://unpkg.com/budoux/bundle/budoux.min.js';
+  script.onload = () => {
+    budouXParser = budoux.loadDefaultJapaneseParser();
+    applyBudouXToPage();
+  };
+  document.head.appendChild(script);
+})();
+
+function applyBudouXToPage() {
+  if (!budouXParser) return;
+  document.querySelectorAll('.lib-name, .lib-address, .modal-lib-name, .modal-value').forEach(el => {
+    budouXParser.applyElement(el);
+  });
+}
