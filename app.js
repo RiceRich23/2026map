@@ -133,46 +133,44 @@ function hideStatus() {
 }
 
 // ── Calil Library API ─────────────────────────────────────────────────────────
-function fetchLibraries(lat, lng, limit) {
-  return new Promise((resolve, reject) => {
-    const cbName = `calil_cb_${Date.now()}`;
-    const params = new URLSearchParams({
-      appkey: CALIL_APPKEY,
-      geocode: `${lng},${lat}`,
-      limit: String(limit),
-      callback: cbName,
-    });
-
-    const script = document.createElement('script');
-    script.src = `${CALIL_LIBRARY_API}?${params}`;
-
-    const timeout = setTimeout(() => {
-      cleanup();
-      reject(new Error('タイムアウト：図書館データの取得に失敗しました'));
-    }, 15000);
-
-    function cleanup() {
-      clearTimeout(timeout);
-      delete window[cbName];
-      script.remove();
-    }
-
-    window[cbName] = (data) => {
-      cleanup();
-      if (Array.isArray(data)) {
-        resolve(data);
-      } else {
-        reject(new Error('API レスポンス形式エラー'));
-      }
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error('図書館APIへの接続に失敗しました'));
-    };
-
-    document.head.appendChild(script);
+async function fetchLibraries(lat, lng, limit) {
+  const params = new URLSearchParams({
+    appkey: CALIL_APPKEY,
+    geocode: `${lng},${lat}`,
+    limit: String(limit),
   });
+  const url = `${CALIL_LIBRARY_API}?${params}`;
+
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw new Error('タイムアウト：APIの応答がありませんでした');
+    throw new Error(`ネットワークエラー：${err.message}`);
+  }
+
+  if (!res.ok) {
+    throw new Error(`APIエラー (${res.status})：${res.statusText}`);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  let data;
+  if (contentType.includes('json')) {
+    data = await res.json();
+  } else {
+    // フォールバック：テキストとして取得してパース
+    const text = await res.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error('APIレスポンスの解析に失敗しました');
+    }
+  }
+
+  if (!Array.isArray(data)) {
+    throw new Error('予期しないAPIレスポンス形式です');
+  }
+  return data;
 }
 
 // ── Geocoding via Nominatim ───────────────────────────────────────────────────
