@@ -1,0 +1,394 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', 'Meiryo', sans-serif;
+  background: #f5f7fa;
+  color: #333;
+  min-height: 100vh;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+header {
+  text-align: center;
+  padding: 24px 0 16px;
+}
+
+header h1 {
+  font-size: 2rem;
+  color: #2c5f8a;
+  margin-bottom: 4px;
+}
+
+.subtitle {
+  color: #666;
+  font-size: 0.95rem;
+}
+
+/* Search */
+.search-section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  margin-bottom: 16px;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#addressInput {
+  flex: 1;
+  padding: 10px 14px;
+  border: 2px solid #dde3ea;
+  border-radius: 8px;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+#addressInput:focus {
+  border-color: #2c5f8a;
+}
+
+.btn {
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: #2c5f8a;
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background: #1e4a6e;
+}
+
+.btn-secondary {
+  background: #e8f0f7;
+  color: #2c5f8a;
+  border: 2px solid #c5d8ea;
+}
+
+.btn-secondary:hover {
+  background: #d0e4f5;
+}
+
+.filter-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: 0.9rem;
+  color: #555;
+}
+
+.filter-row select {
+  margin-left: 6px;
+  padding: 4px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* Status */
+.status-bar {
+  padding: 10px 16px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-bar.info    { background: #e8f4fd; color: #1565c0; border: 1px solid #bbdefb; }
+.status-bar.success { background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
+.status-bar.error   { background: #fde8e8; color: #c62828; border: 1px solid #f5c6c6; }
+
+.hidden { display: none !important; }
+
+/* Main layout */
+.main-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 700px) {
+  .main-content {
+    grid-template-columns: 1fr;
+  }
+  .search-row {
+    flex-wrap: wrap;
+  }
+  #addressInput {
+    width: 100%;
+  }
+}
+
+/* Map */
+#mapContainer {
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  height: 560px;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  background: #e8edf2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #999;
+  font-size: 0.9rem;
+  position: relative;
+}
+
+/* List */
+#listContainer {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  height: 560px;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.result-count {
+  font-size: 0.85rem;
+  color: #666;
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid #eee;
+  margin-bottom: 8px;
+}
+
+#libraryList {
+  list-style: none;
+}
+
+.library-item {
+  border: 1px solid #eaeff4;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.library-item:hover {
+  background: #f0f6fb;
+  border-color: #2c5f8a;
+}
+
+.library-item.active {
+  background: #e3f0fa;
+  border-color: #2c5f8a;
+}
+
+.lib-name {
+  font-weight: bold;
+  font-size: 1rem;
+  color: #1a3a55;
+  margin-bottom: 4px;
+}
+
+.lib-address {
+  font-size: 0.82rem;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.lib-meta {
+  font-size: 0.8rem;
+  color: #888;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lib-meta span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lib-type-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: #e3f0fa;
+  color: #2c5f8a;
+  margin-bottom: 6px;
+}
+
+/* Empty state */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 80%;
+  color: #aaa;
+  text-align: center;
+  gap: 10px;
+}
+
+.empty-state span {
+  font-size: 3rem;
+}
+
+.empty-state p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* Spinner */
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid rgba(44,95,138,0.2);
+  border-top-color: #2c5f8a;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Modal */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.modal-content {
+  background: #fff;
+  border-radius: 14px;
+  padding: 28px;
+  max-width: 480px;
+  width: 100%;
+  position: relative;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+}
+
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  background: none;
+  border: none;
+  font-size: 1.6rem;
+  cursor: pointer;
+  color: #999;
+  line-height: 1;
+}
+
+.modal-close:hover {
+  color: #333;
+}
+
+.modal-lib-name {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #1a3a55;
+  margin-bottom: 16px;
+  padding-right: 24px;
+}
+
+.modal-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+  align-items: flex-start;
+}
+
+.modal-label {
+  min-width: 60px;
+  color: #888;
+  font-size: 0.85rem;
+  padding-top: 1px;
+}
+
+.modal-value {
+  color: #333;
+  flex: 1;
+}
+
+.modal-actions {
+  margin-top: 20px;
+  display: flex;
+  gap: 8px;
+}
+
+.map-placeholder-text {
+  text-align: center;
+  padding: 20px;
+}
+
+/* Map markers via SVG overlay */
+.map-svg-container {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-marker {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.map-pin {
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  transition: transform 0.15s;
+}
+
+.map-marker:hover .map-pin,
+.map-marker.active .map-pin {
+  transform: scale(1.2) translateY(-4px);
+}
+
+.map-marker.active .map-pin circle {
+  fill: #e74c3c;
+}
+
+/* Leaflet overrides */
+.leaflet-container {
+  font-family: inherit;
+}
