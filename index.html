@@ -3,63 +3,113 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>近くの図書館を探す</title>
+  <title>Xwind</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>📚 近くの図書館を探す</h1>
-      <p class="subtitle">現在地周辺の図書館を検索します</p>
-    </header>
 
-    <div class="search-section">
-      <div class="search-row">
+  <!-- Auth Screen -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-box">
+      <div class="auth-logo">&#10006;</div>
+      <h1 class="auth-title" id="authTitle">ログイン</h1>
+
+      <div id="authError" class="auth-error hidden"></div>
+
+      <form id="authForm">
         <input
-          type="text"
-          id="addressInput"
-          placeholder="住所・地名を入力（例：渋谷区、新宿）"
-          autocomplete="off"
+          type="email"
+          id="emailInput"
+          class="auth-input"
+          placeholder="メールアドレス"
+          autocomplete="email"
+          required
         />
-        <button id="searchBtn" class="btn btn-primary">検索</button>
-        <button id="locationBtn" class="btn btn-secondary">現在地</button>
-      </div>
-      <div class="filter-row">
-        <label>
-          検索件数:
-          <select id="limitSelect">
-            <option value="10">10件</option>
-            <option value="20" selected>20件</option>
-            <option value="30">30件</option>
-          </select>
-        </label>
+        <input
+          type="password"
+          id="passwordInput"
+          class="auth-input"
+          placeholder="パスワード（6文字以上）"
+          autocomplete="current-password"
+          required
+          minlength="6"
+        />
+        <button type="submit" id="authSubmitBtn" class="btn-auth-submit">
+          ログイン
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        <span id="authSwitchText">アカウントをお持ちでない方は</span>
+        <button id="authSwitchBtn" class="btn-link">新規登録</button>
       </div>
     </div>
+  </div>
 
-    <div id="statusBar" class="status-bar hidden"></div>
+  <!-- App Screen (after login) -->
+  <div id="appScreen" class="app-screen hidden">
 
-    <div class="main-content">
-      <div id="mapContainer">
-        <div id="map"></div>
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">&#10006;</div>
+      <nav class="sidebar-nav">
+        <div class="nav-item active">
+          <span class="nav-icon">&#8962;</span>
+          <span class="nav-label">ホーム</span>
+        </div>
+      </nav>
+      <div class="sidebar-user" id="sidebarUser">
+        <div class="user-avatar" id="userAvatar">U</div>
+        <div class="user-info">
+          <span class="user-email" id="userEmail"></span>
+        </div>
+        <button id="logoutBtn" class="btn-logout" title="ログアウト">&#8594;</button>
       </div>
-      <div id="listContainer">
-        <div id="resultCount" class="result-count hidden"></div>
-        <ul id="libraryList"></ul>
-        <div id="emptyState" class="empty-state hidden">
-          <span>📍</span>
-          <p>住所を入力するか、現在地ボタンを押して<br>近くの図書館を検索してください</p>
+    </aside>
+
+    <!-- Main Feed -->
+    <main class="feed">
+      <header class="feed-header">
+        <h2>ホーム</h2>
+      </header>
+
+      <!-- Compose box -->
+      <div class="compose-box">
+        <div class="compose-avatar" id="composeAvatar">U</div>
+        <div class="compose-right">
+          <textarea
+            id="postInput"
+            class="compose-textarea"
+            placeholder="いま何してる？"
+            maxlength="280"
+            rows="3"
+          ></textarea>
+          <div class="compose-footer">
+            <span class="char-count" id="charCount">280</span>
+            <button id="postBtn" class="btn-post" disabled>投稿</button>
+          </div>
         </div>
       </div>
-    </div>
+
+      <div class="feed-divider"></div>
+
+      <!-- Posts timeline -->
+      <div id="postsList"></div>
+
+      <div id="feedEmpty" class="feed-empty hidden">
+        <p>まだ投稿がありません。最初の投稿をしてみましょう！</p>
+      </div>
+
+      <div id="feedLoading" class="feed-loading">
+        <div class="spinner"></div>
+      </div>
+    </main>
+
   </div>
 
-  <div id="modal" class="modal hidden">
-    <div class="modal-content">
-      <button class="modal-close" id="modalClose">&times;</button>
-      <div id="modalBody"></div>
-    </div>
-  </div>
-
+  <!-- config.js must be created from config.example.js with real Supabase credentials -->
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
 </html>

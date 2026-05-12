@@ -1,379 +1,248 @@
 'use strict';
 
-const CALIL_APPKEY = '6623f407ecabacf30d80680d26412bee';
-const CALIL_LIBRARY_API = 'https://api.calil.jp/library';
-const NOMINATIM_API = 'https://nominatim.openstreetmap.org/search';
-
-// Leaflet is loaded from CDN in index.html
-let map = null;
-let markers = [];
-let currentLibraries = [];
-let activeIndex = -1;
+// SUPABASE_URL and SUPABASE_ANON_KEY are loaded from config.js (gitignored)
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
-const addressInput = document.getElementById('addressInput');
-const searchBtn    = document.getElementById('searchBtn');
-const locationBtn  = document.getElementById('locationBtn');
-const limitSelect  = document.getElementById('limitSelect');
-const statusBar    = document.getElementById('statusBar');
-const libraryList  = document.getElementById('libraryList');
-const resultCount  = document.getElementById('resultCount');
-const emptyState   = document.getElementById('emptyState');
-const modal        = document.getElementById('modal');
-const modalClose   = document.getElementById('modalClose');
-const modalBody    = document.getElementById('modalBody');
+const authScreen     = document.getElementById('authScreen');
+const appScreen      = document.getElementById('appScreen');
+const authTitle      = document.getElementById('authTitle');
+const authForm       = document.getElementById('authForm');
+const emailInput     = document.getElementById('emailInput');
+const passwordInput  = document.getElementById('passwordInput');
+const authSubmitBtn  = document.getElementById('authSubmitBtn');
+const authSwitchBtn  = document.getElementById('authSwitchBtn');
+const authSwitchText = document.getElementById('authSwitchText');
+const authError      = document.getElementById('authError');
+const userEmail      = document.getElementById('userEmail');
+const userAvatar     = document.getElementById('userAvatar');
+const composeAvatar  = document.getElementById('composeAvatar');
+const postInput      = document.getElementById('postInput');
+const postBtn        = document.getElementById('postBtn');
+const charCount      = document.getElementById('charCount');
+const postsList      = document.getElementById('postsList');
+const feedEmpty      = document.getElementById('feedEmpty');
+const feedLoading    = document.getElementById('feedLoading');
+const logoutBtn      = document.getElementById('logoutBtn');
 
-// ── Leaflet map ───────────────────────────────────────────────────────────────
-function initMap(lat, lng) {
-  if (map) {
-    map.setView([lat, lng], 14);
-    return;
-  }
-  map = L.map('map').setView([lat, lng], 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19,
-  }).addTo(map);
-}
+// ── Auth mode toggle ──────────────────────────────────────────────────────────
+let isLoginMode = true;
 
-function clearMarkers() {
-  markers.forEach(m => m.remove());
-  markers = [];
-}
-
-function createMarkerIcon(index, isActive) {
-  const color = isActive ? '#e74c3c' : '#2c5f8a';
-  const html = `
-    <div style="
-      background:${color};
-      width:28px;height:28px;border-radius:50% 50% 50% 0;
-      transform:rotate(-45deg);border:3px solid #fff;
-      box-shadow:0 2px 6px rgba(0,0,0,0.3);
-    ">
-      <span style="
-        display:block;transform:rotate(45deg);text-align:center;
-        line-height:22px;font-size:10px;color:#fff;font-weight:bold;
-      ">${index + 1}</span>
-    </div>`;
-  return L.divIcon({ html, className: '', iconSize: [28, 28], iconAnchor: [14, 28] });
-}
-
-function placeMarkers(libraries, centerLat, centerLng) {
-  clearMarkers();
-  initMap(centerLat, centerLng);
-
-  const bounds = [[centerLat, centerLng]];
-
-  libraries.forEach((lib, i) => {
-    if (!lib.geocode) return;
-    const [lat, lng] = lib.geocode.split(',').map(Number);
-    if (isNaN(lat) || isNaN(lng)) return;
-
-    bounds.push([lat, lng]);
-    const marker = L.marker([lat, lng], { icon: createMarkerIcon(i, false) })
-      .addTo(map)
-      .bindPopup(`<strong>${lib.formal}</strong><br>${lib.address || ''}`);
-
-    marker.on('click', () => {
-      setActive(i);
-      scrollToItem(i);
-    });
-
-    markers.push(marker);
-    lib._markerIndex = markers.length - 1;
-  });
-
-  if (bounds.length > 1) {
-    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
-  }
-}
-
-function setActive(index) {
-  // Update list
-  document.querySelectorAll('.library-item').forEach((el, i) => {
-    el.classList.toggle('active', i === index);
-  });
-
-  // Update markers
-  currentLibraries.forEach((lib, i) => {
-    const mi = lib._markerIndex;
-    if (mi === undefined) return;
-    markers[mi]?.setIcon(createMarkerIcon(i, i === index));
-  });
-
-  activeIndex = index;
-
-  // Pan map to marker
-  const lib = currentLibraries[index];
-  if (lib?.geocode) {
-    const [lat, lng] = lib.geocode.split(',').map(Number);
-    if (!isNaN(lat)) {
-      map?.panTo([lat, lng]);
-      markers[lib._markerIndex]?.openPopup();
-    }
-  }
-}
-
-function scrollToItem(index) {
-  const items = document.querySelectorAll('.library-item');
-  items[index]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-// ── Status bar ────────────────────────────────────────────────────────────────
-function showStatus(msg, type = 'info', spinner = false) {
-  statusBar.className = `status-bar ${type}`;
-  statusBar.innerHTML = spinner
-    ? `<div class="spinner"></div><span>${msg}</span>`
-    : `<span>${msg}</span>`;
-  statusBar.classList.remove('hidden');
-}
-
-function hideStatus() {
-  statusBar.classList.add('hidden');
-}
-
-// ── Calil Library API ─────────────────────────────────────────────────────────
-async function fetchLibraries(lat, lng, limit) {
-  const params = new URLSearchParams({
-    appkey: CALIL_APPKEY,
-    geocode: `${lng},${lat}`,
-    limit: String(limit),
-  });
-  const url = `${CALIL_LIBRARY_API}?${params}`;
-
-  let res;
-  try {
-    res = await fetch(url, { signal: AbortSignal.timeout(15000) });
-  } catch (err) {
-    if (err.name === 'TimeoutError') throw new Error('タイムアウト：APIの応答がありませんでした');
-    throw new Error(`ネットワークエラー：${err.message}`);
-  }
-
-  if (!res.ok) {
-    throw new Error(`APIエラー (${res.status})：${res.statusText}`);
-  }
-
-  const contentType = res.headers.get('content-type') || '';
-  let data;
-  if (contentType.includes('json')) {
-    data = await res.json();
+authSwitchBtn.addEventListener('click', () => {
+  isLoginMode = !isLoginMode;
+  if (isLoginMode) {
+    authTitle.textContent = 'ログイン';
+    authSubmitBtn.textContent = 'ログイン';
+    authSwitchText.textContent = 'アカウントをお持ちでない方は';
+    authSwitchBtn.textContent = '新規登録';
   } else {
-    // フォールバック：テキストとして取得してパース
-    const text = await res.text();
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error('APIレスポンスの解析に失敗しました');
+    authTitle.textContent = '新規登録';
+    authSubmitBtn.textContent = '登録する';
+    authSwitchText.textContent = 'すでにアカウントをお持ちの方は';
+    authSwitchBtn.textContent = 'ログイン';
+  }
+  hideAuthError();
+});
+
+// ── Auth form submit ──────────────────────────────────────────────────────────
+authForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  hideAuthError();
+
+  const email    = emailInput.value.trim();
+  const password = passwordInput.value;
+
+  authSubmitBtn.disabled = true;
+  authSubmitBtn.textContent = '処理中...';
+
+  try {
+    let result;
+    if (isLoginMode) {
+      result = await supabase.auth.signInWithPassword({ email, password });
+    } else {
+      result = await supabase.auth.signUp({ email, password });
     }
-  }
 
-  if (!Array.isArray(data)) {
-    throw new Error('予期しないAPIレスポンス形式です');
+    if (result.error) {
+      showAuthError(translateError(result.error.message));
+    } else if (!isLoginMode && result.data.user && !result.data.session) {
+      showAuthError('確認メールを送信しました。メールを確認してからログインしてください。');
+    }
+  } catch {
+    showAuthError('接続エラーが発生しました。もう一度お試しください。');
+  } finally {
+    authSubmitBtn.disabled = false;
+    authSubmitBtn.textContent = isLoginMode ? 'ログイン' : '登録する';
   }
-  return data;
+});
+
+function showAuthError(msg) {
+  authError.textContent = msg;
+  authError.classList.remove('hidden');
 }
 
-// ── Geocoding via Nominatim ───────────────────────────────────────────────────
-async function geocodeAddress(address) {
-  const params = new URLSearchParams({
-    q: address + ' 日本',
-    format: 'json',
-    limit: '1',
-    'accept-language': 'ja',
-  });
-  const res = await fetch(`${NOMINATIM_API}?${params}`, {
-    headers: { 'User-Agent': 'LibraryFinderApp/1.0' },
-  });
-  if (!res.ok) throw new Error('ジオコーディングに失敗しました');
-  const data = await res.json();
-  if (!data.length) throw new Error(`「${address}」が見つかりませんでした`);
-  return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), display: data[0].display_name };
+function hideAuthError() {
+  authError.classList.add('hidden');
 }
 
-// ── Render library list ───────────────────────────────────────────────────────
-const TYPE_LABELS = {
-  '0': '都道府県立',
-  '1': '市区町村立',
-  '2': '大学図書館',
-  '3': 'その他',
-};
+function translateError(msg) {
+  if (msg.includes('Invalid login credentials')) return 'メールアドレスまたはパスワードが正しくありません';
+  if (msg.includes('Email not confirmed'))        return 'メールアドレスの確認が完了していません';
+  if (msg.includes('User already registered'))    return 'このメールアドレスはすでに登録されています';
+  if (msg.includes('Password should be'))         return 'パスワードは6文字以上で入力してください';
+  return msg;
+}
 
-function renderList(libraries) {
-  libraryList.innerHTML = '';
-  emptyState.classList.add('hidden');
+// ── Auth state listener ───────────────────────────────────────────────────────
+supabase.auth.onAuthStateChange((_event, session) => {
+  if (session) {
+    showApp(session.user);
+  } else {
+    showAuth();
+  }
+});
 
-  if (!libraries.length) {
-    emptyState.classList.remove('hidden');
-    resultCount.classList.add('hidden');
+function showApp(user) {
+  authScreen.classList.add('hidden');
+  appScreen.classList.remove('hidden');
+
+  const initial = (user.email || 'U')[0].toUpperCase();
+  userEmail.textContent = user.email || '';
+  userAvatar.textContent = initial;
+  composeAvatar.textContent = initial;
+
+  loadPosts();
+  subscribeToNewPosts();
+}
+
+function showAuth() {
+  appScreen.classList.add('hidden');
+  authScreen.classList.remove('hidden');
+  postsList.innerHTML = '';
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+}
+
+// ── Logout ────────────────────────────────────────────────────────────────────
+logoutBtn.addEventListener('click', async () => {
+  await supabase.auth.signOut();
+});
+
+// ── Compose: character count ──────────────────────────────────────────────────
+postInput.addEventListener('input', () => {
+  const remaining = 280 - postInput.value.length;
+  charCount.textContent = remaining;
+  charCount.className = 'char-count' + (remaining < 0 ? ' danger' : remaining < 20 ? ' warn' : '');
+  postBtn.disabled = postInput.value.trim().length === 0 || remaining < 0;
+});
+
+// ── Post submit ───────────────────────────────────────────────────────────────
+postBtn.addEventListener('click', async () => {
+  const content = postInput.value.trim();
+  if (!content) return;
+
+  postBtn.disabled = true;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { error } = await supabase.from('posts').insert({
+    user_id: user.id,
+    content,
+    user_email: user.email,
+  });
+
+  if (!error) {
+    postInput.value = '';
+    charCount.textContent = '280';
+    charCount.className = 'char-count';
+  }
+
+  postBtn.disabled = false;
+});
+
+// ── Load posts ────────────────────────────────────────────────────────────────
+async function loadPosts() {
+  feedLoading.style.display = 'flex';
+  feedEmpty.classList.add('hidden');
+  postsList.innerHTML = '';
+
+  const { data, error } = await supabase
+    .from('posts')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  feedLoading.style.display = 'none';
+
+  if (error || !data || data.length === 0) {
+    feedEmpty.classList.remove('hidden');
     return;
   }
 
-  resultCount.textContent = `${libraries.length} 件の図書館が見つかりました`;
-  resultCount.classList.remove('hidden');
-
-  libraries.forEach((lib, i) => {
-    const li = document.createElement('li');
-    li.className = 'library-item';
-
-    const typeLabel = TYPE_LABELS[lib.libtype] || lib.libtype || '';
-    const tel = lib.tel ? `<span>☎ ${lib.tel}</span>` : '';
-    const url = lib.url_pc ? `<span>🌐 ウェブサイトあり</span>` : '';
-    const geocode = lib.geocode || '';
-
-    li.innerHTML = `
-      <div class="lib-type-badge">${typeLabel}</div>
-      <div class="lib-name">${i + 1}. ${lib.formal}</div>
-      <div class="lib-address">📍 ${lib.address || '住所情報なし'}</div>
-      <div class="lib-meta">${tel}${url}</div>
-    `;
-
-    li.addEventListener('click', () => {
-      setActive(i);
-      openModal(lib, i);
-    });
-
-    libraryList.appendChild(li);
-  });
+  data.forEach(post => prependPost(post, false));
 }
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
-function openModal(lib, index) {
-  const typeLabel = TYPE_LABELS[lib.libtype] || lib.libtype || '—';
-  const googleMapsUrl = lib.geocode
-    ? `https://www.google.com/maps/search/?api=1&query=${lib.geocode.split(',').reverse().join(',')}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lib.address || lib.formal)}`;
+function prependPost(post, animate) {
+  feedEmpty.classList.add('hidden');
 
-  modalBody.innerHTML = `
-    <div class="modal-lib-name">${index + 1}. ${lib.formal}</div>
-    <div class="modal-row">
-      <span class="modal-label">種別</span>
-      <span class="modal-value">${typeLabel}</span>
-    </div>
-    <div class="modal-row">
-      <span class="modal-label">住所</span>
-      <span class="modal-value">${lib.address || '—'}</span>
-    </div>
-    <div class="modal-row">
-      <span class="modal-label">電話</span>
-      <span class="modal-value">${lib.tel || '—'}</span>
-    </div>
-    <div class="modal-row">
-      <span class="modal-label">FAX</span>
-      <span class="modal-value">${lib.fax || '—'}</span>
-    </div>
-    <div class="modal-row">
-      <span class="modal-label">都道府県</span>
-      <span class="modal-value">${lib.pref || '—'}</span>
-    </div>
-    <div class="modal-row">
-      <span class="modal-label">市区町村</span>
-      <span class="modal-value">${lib.city || '—'}</span>
-    </div>
-    ${lib.url_pc ? `
-    <div class="modal-row">
-      <span class="modal-label">URL</span>
-      <span class="modal-value"><a href="${lib.url_pc}" target="_blank" rel="noopener">${lib.url_pc}</a></span>
-    </div>` : ''}
-    <div class="modal-actions">
-      <a href="${googleMapsUrl}" target="_blank" rel="noopener" class="btn btn-primary">Google マップで開く</a>
-      ${lib.url_pc ? `<a href="${lib.url_pc}" target="_blank" rel="noopener" class="btn btn-secondary">図書館サイト</a>` : ''}
+  const el = document.createElement('div');
+  el.className = 'post-item';
+  if (animate) el.style.animation = 'fadeIn 0.25s ease';
+
+  const initial = (post.user_email || 'U')[0].toUpperCase();
+  const username = (post.user_email || 'ユーザー').split('@')[0];
+  const time = formatTime(post.created_at);
+
+  el.innerHTML = `
+    <div class="post-avatar">${initial}</div>
+    <div class="post-body">
+      <div class="post-header">
+        <span class="post-username">${escapeHtml(username)}</span>
+        <span class="post-time">${time}</span>
+      </div>
+      <div class="post-content">${escapeHtml(post.content)}</div>
     </div>
   `;
 
-  modal.classList.remove('hidden');
+  postsList.insertBefore(el, postsList.firstChild);
 }
 
-modalClose.addEventListener('click', () => modal.classList.add('hidden'));
-modal.addEventListener('click', (e) => {
-  if (e.target === modal) modal.classList.add('hidden');
-});
+// ── Realtime subscription ─────────────────────────────────────────────────────
+let realtimeChannel = null;
 
-// ── Search orchestration ──────────────────────────────────────────────────────
-async function search(lat, lng, label) {
-  const limit = parseInt(limitSelect.value, 10);
+function subscribeToNewPosts() {
+  if (realtimeChannel) supabase.removeChannel(realtimeChannel);
 
-  showStatus(`${label} 周辺の図書館を検索中...`, 'info', true);
-  searchBtn.disabled = true;
-  locationBtn.disabled = true;
-
-  try {
-    initMap(lat, lng);
-    const libraries = await fetchLibraries(lat, lng, limit);
-    currentLibraries = libraries;
-    renderList(libraries);
-    placeMarkers(libraries, lat, lng);
-
-    if (libraries.length) {
-      showStatus(`${label} 周辺で ${libraries.length} 件の図書館が見つかりました`, 'success');
-    } else {
-      showStatus('この周辺に図書館が見つかりませんでした', 'info');
-    }
-  } catch (err) {
-    showStatus(err.message, 'error');
-  } finally {
-    searchBtn.disabled = false;
-    locationBtn.disabled = false;
-  }
+  realtimeChannel = supabase
+    .channel('posts-feed')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, (payload) => {
+      prependPost(payload.new, true);
+    })
+    .subscribe();
 }
 
-// ── Event handlers ────────────────────────────────────────────────────────────
-searchBtn.addEventListener('click', async () => {
-  const address = addressInput.value.trim();
-  if (!address) {
-    showStatus('住所または地名を入力してください', 'error');
-    return;
-  }
-  try {
-    showStatus(`「${address}」を検索中...`, 'info', true);
-    const { lat, lng, display } = await geocodeAddress(address);
-    await search(lat, lng, address);
-  } catch (err) {
-    showStatus(err.message, 'error');
-  }
-});
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function formatTime(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  const now  = new Date();
+  const diff = Math.floor((now - date) / 1000);
 
-addressInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') searchBtn.click();
-});
+  if (diff < 60)   return `${diff}秒前`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}分前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}時間前`;
 
-locationBtn.addEventListener('click', () => {
-  if (!navigator.geolocation) {
-    showStatus('このブラウザは位置情報に対応していません', 'error');
-    return;
-  }
-  showStatus('現在地を取得中...', 'info', true);
-  locationBtn.disabled = true;
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude: lat, longitude: lng } = pos.coords;
-      addressInput.value = '';
-      await search(lat, lng, '現在地');
-      locationBtn.disabled = false;
-    },
-    (err) => {
-      locationBtn.disabled = false;
-      const msgs = {
-        1: '位置情報の使用が拒否されました',
-        2: '位置情報を取得できませんでした',
-        3: '位置情報の取得がタイムアウトしました',
-      };
-      showStatus(msgs[err.code] || '位置情報の取得に失敗しました', 'error');
-    },
-    { timeout: 10000, enableHighAccuracy: false }
-  );
-});
+  return date.toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' });
+}
 
-// ── Init: show empty state ────────────────────────────────────────────────────
-emptyState.classList.remove('hidden');
-
-// ── Load Leaflet CSS + JS ─────────────────────────────────────────────────────
-(function loadLeaflet() {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-  document.head.appendChild(link);
-
-  const script = document.createElement('script');
-  script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-  document.head.appendChild(script);
-})();
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
