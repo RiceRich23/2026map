@@ -153,18 +153,20 @@ async function fetchLibraries(lat, lng, limit) {
     throw new Error(`APIエラー (${res.status})：${res.statusText}`);
   }
 
-  const contentType = res.headers.get('content-type') || '';
+  const text = await res.text();
+
+  if (text.includes('Host not in allowlist')) {
+    throw new Error(
+      'APIキーのドメイン制限エラー：カーリル開発者ページ (calil.jp/api/dashboard/) で ' +
+      'このサイトのドメイン（localhost 等）を許可リストに追加してください'
+    );
+  }
+
   let data;
-  if (contentType.includes('json')) {
-    data = await res.json();
-  } else {
-    // フォールバック：テキストとして取得してパース
-    const text = await res.text();
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error('APIレスポンスの解析に失敗しました');
-    }
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('APIレスポンスの解析に失敗しました');
   }
 
   if (!Array.isArray(data)) {
